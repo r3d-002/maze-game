@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maze Game</title>
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: black;
+  color: white;
+  text-align: center;
+}
+
+#maze {
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  width: 95vw;
+  max-width: 420px;
+  margin: 10px auto;
+}
+
+.cell {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+}
+
+.wall { background: #111; }
+.path { background: #6a0dad; }
+.player { background: red; }
+.goal {
+  background: purple;
+  position: relative;
+}
+
+.goal::after {
+  content: "🏁";
+  font-size: 14px;
+}
+
+#controls {
+  display: grid;
+  grid-template-columns: repeat(3, 70px);
+  gap: 8px;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+button {
+  padding: 10px;
+  background: purple;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+#finishBtn { display: none; margin-top: 15px; }
+#winScreen { display: none; }
+
+canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+input, select {
+  padding: 10px;
+  margin: 10px;
+  border-radius: 8px;
+  border: none;
+}
+</style>
+</head>
+<body>
+
+<h2>Maze Escape</h2>
+<p>Find the finish 🏁</p>
+
+<div id="maze"></div>
+
+<div id="controls">
+  <div></div>
+  <button onclick="move(0,-1)">⬆️</button>
+  <div></div>
+  <button onclick="move(-1,0)">⬅️</button>
+  <button onclick="move(0,1)">⬇️</button>
+  <button onclick="move(1,0)">➡️</button>
+</div>
+
+<button id="finishBtn" onclick="winGame()">Finish Maze</button>
+
+<div id="winScreen">
+  <h1>🎉 Congratulations Tash! 🎉</h1>
+  <p>You have won a prize! <3</p>
+
+  <button onclick="collectPrize()">Collect Prize</button>
+
+  <div id="formSection" style="display:none;">
+    <select id="date">
+      <option>25th April</option>
+      <option>2nd May</option>
+    </select><br>
+
+    <input type="email" id="email" placeholder="Enter your email"><br>
+
+    <button onclick="submitForm()">Submit</button>
+  </div>
+</div>
+
+<canvas id="confetti"></canvas>
+
+<script>
+const size = 20;
+let maze = [];
+let player = {x:0, y:0};
+let goal = {x:19, y:19};
+
+function generateMaze() {
+  maze = Array(size).fill().map(()=>Array(size).fill(1));
+
+  function carve(x,y) {
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1]].sort(()=>Math.random()-0.5);
+    for (let [dx,dy] of dirs) {
+      let nx = x + dx*2;
+      let ny = y + dy*2;
+      if (nx>=0 && ny>=0 && nx<size && ny<size && maze[ny][nx]===1) {
+        maze[ny][nx]=0;
+        maze[y+dy][x+dx]=0;
+        carve(nx,ny);
+      }
+    }
+  }
+
+  maze[0][0]=0;
+  carve(0,0);
+
+  // Ensure goal is reachable
+  maze[goal.y][goal.x] = 0;
+  maze[goal.y][goal.x-1] = 0;
+}
+
+function drawMaze() {
+  const mazeDiv = document.getElementById("maze");
+  mazeDiv.innerHTML = "";
+
+  for (let y=0;y<size;y++){
+    for (let x=0;x<size;x++){
+      const cell = document.createElement("div");
+      cell.className = "cell "+(maze[y][x] ? "wall" : "path");
+
+      if (x===player.x && y===player.y) cell.classList.add("player");
+      if (x===goal.x && y===goal.y) cell.classList.add("goal");
+
+      mazeDiv.appendChild(cell);
+    }
+  }
+}
+
+function move(dx,dy){
+  let nx = player.x + dx;
+  let ny = player.y + dy;
+
+  if (nx>=0 && ny>=0 && nx<size && ny<size && maze[ny][nx]===0) {
+    player.x = nx;
+    player.y = ny;
+    drawMaze();
+
+    if (nx===goal.x && ny===goal.y) {
+      document.getElementById("finishBtn").style.display = "block";
+    }
+  }
+}
+
+function winGame(){
+  document.getElementById("maze").style.display = "none";
+  document.getElementById("controls").style.display = "none";
+  document.getElementById("finishBtn").style.display = "none";
+  document.getElementById("winScreen").style.display = "block";
+  startConfetti();
+}
+
+function collectPrize(){
+  document.getElementById("formSection").style.display = "block";
+}
+
+function submitForm(){
+  const email = document.getElementById("email").value;
+  const date = document.getElementById("date").value;
+
+  fetch("https://formspree.io/f/mnjljnda", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ email, date })
+  }).then(()=>{
+    alert("Submitted!");
+  });
+}
+
+// Confetti
+const canvas = document.getElementById("confetti");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let confetti = [];
+
+function startConfetti(){
+  for(let i=0;i<200;i++){
+    confetti.push({
+      x: Math.random()*canvas.width,
+      y: Math.random()*canvas.height,
+      size: Math.random()*4+2,
+      speed: Math.random()*3+2,
+      color: Math.random()>0.5 ? "purple" : "red"
+    });
+  }
+  animateConfetti();
+}
+
+function animateConfetti(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  confetti.forEach(p=>{
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x,p.y,p.size,p.size);
+    p.y += p.speed;
+    if(p.y > canvas.height) p.y = 0;
+  });
+  requestAnimationFrame(animateConfetti);
+}
+
+// Init
+generateMaze();
+drawMaze();
+</script>
+
+</body>
+</html>
